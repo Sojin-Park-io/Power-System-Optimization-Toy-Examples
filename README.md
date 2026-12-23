@@ -1,6 +1,6 @@
 # Power System Optimization: Toy Examples
 
-A collection of power-system optimization problems, each built as a toy example and implemented in MATLAB. It covers power flow, optimal power flow, economic dispatch and unit commitment. Each example uses a very small system (2 to 5 generators or buses), and the scripts can be run independently in any order.
+A collection of power-system optimization problems, each built as a toy example and implemented in MATLAB. It covers power flow, optimal power flow (including security-constrained OPF), economic dispatch and unit commitment. Each example uses a very small system (3 to 5 generators or buses), and the scripts can be run independently in any order.
 
 > 📝 **Study code.** This repository is practice code written to study power-system optimization. The examples are small exercises, not validated research implementations or production software.
 
