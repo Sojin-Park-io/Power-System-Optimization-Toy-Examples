@@ -110,26 +110,34 @@ else
     end
 end
 
-opts = optimoptions('linprog','Display','none');
-[x, cost, exitflag, ~, lambda] = linprog(f, A, b, Aeq, beq, lb, ub, opts);
-
-if exitflag ~= 1
+% Build and solve the LP
+prob = optimproblem('ObjectiveSense','min');
+x = optimvar('x',nv,1,'LowerBound',lb,'UpperBound',ub);
+prob.Objective = f'*x;
+prob.Constraints.balance = Aeq*x == beq;
+if ~isempty(A)
+    prob.Constraints.limits = A*x <= b;
+end
+[sol, cost, exitflag, ~, lambda] = solve(prob);
+if double(exitflag) ~= 1
     cost = NaN;
     Pg   = NaN(ng,1);
     lmp  = NaN(nb,1);
     return
 end
 
+x  = sol.x;
+mu = lambda.Constraints.balance;           % multipliers of the equality rows
 Pg = x(1:ng);
 
 % Nodal price = cost of serving one more MW at the bus. In the SCOPF the
 % extra load appears in every state, so the multipliers are added up.
 if ns == 0
-    lmp = -lambda.eqlin*ones(nb,1);
+    lmp = -mu*ones(nb,1);
 else
     lmp = zeros(nb,1);
     for s = 1:ns
-        lmp = lmp - lambda.eqlin((s-1)*(nb+1) + (1:nb));
+        lmp = lmp - mu((s-1)*(nb+1) + (1:nb));
     end
 end
 end
