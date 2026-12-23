@@ -1,5 +1,10 @@
 % Author: Sojin Park, PhD Student in Electrical and Computer Engineering, UT Austin
-%% Unit commitment - bidirectional reserve assuming - with RE reserve & with requirement(func of D)
+%
+% 24-hour unit commitment of three units (coal, combined cycle, must-run)
+% with renewable generation. Up and down reserve against a constant
+% requirement can come from the coal and combined-cycle units and from the
+% renewables: output held back (1 - beta) counts as upward reserve and the
+% scheduled output as downward reserve.
 yalmip('clear')
 clc; 
 clear;
@@ -10,15 +15,11 @@ T = 24;
 
 %% Import Data
 
-% Demand Data
 % Demand [MW], illustrative 24-hour profile
 Pdem = [900 880 880 890 920 980 1050 1120 1180 1210 1220 1210 1190 1200 1220 1250 1280 1300 1290 1260 1200 1120 1020 950]';
-% Renewable Data
 % Renewable output [MW], illustrative solar-shaped profile
 Pre = [0 0 0 0 0 10 30 60 90 120 140 150 150 140 120 90 60 30 10 0 0 0 0 0]';
-RE_up = 100;
-RE_dw = 100;
-NumRE = length(RE_up);
+NumRE = 1;
 
 % Generator Data
 GenCoal_min = 350;
@@ -27,12 +28,11 @@ GenCoal_ru = GenCoal_max*1.4;
 GenCoal_rd = GenCoal_max*1.4;
 GenCoal_up = GenCoal_max*0.023;
 GenCoal_dw = GenCoal_max*0.023;
-GenCoal_mst = 6; %16
+GenCoal_mst = 6;
 GenCoal_mrt = 8;
 GenCoal_a = 20;
 GenCoal_b = 2000;
 NumGenCoal = length(GenCoal_min);
-
 
 GenCC_min = 200;
 GenCC_max = 500;
@@ -68,8 +68,8 @@ Gen_up = [GenCoal_up; GenCC_up; GenMR_up];
 Gen_dw = [GenCoal_dw; GenCC_dw; GenMR_dw];
 
 %Reserve Data
-Rrequp = Pdem*0.01;
-Rreqdw = Pdem*0.01;
+Rrequp = 30;
+Rreqdw = 15;
 
 %Cost Data
 Coal_st = 10000;
@@ -79,7 +79,6 @@ MR_st = 0;
 Coal_rc = 5;
 CC_rc = 3;
 MR_rc = 0;
-RE_rc = 2;
 
 Gen_st = [Coal_st; CC_st; MR_st];
 Gen_rc = [Coal_rc; CC_rc; MR_rc];
@@ -130,16 +129,13 @@ STMinMax = [GenMin,GenMax];
 GenRU = [];
 for num = 1:NumGenCoal+NumGenCC+NumGenMR
     for t = 1:T-1
-%        GenRU = [GenRU, abs(Pgen(t+1,num) + Rgenup(t+1,num) - Pgen(t,num)) <= Gen_ru(num,1)]; 
         GenRU = [GenRU, abs(Pgen(t+1,num) - Pgen(t,num)) <= Gen_ru(num,1)]; 
     end
 end
 
-
 GenRD = [];
 for num = 1:NumGenCoal+NumGenCC+NumGenMR
     for t = 1:T-1
-%        GenRD = [GenRD, abs(Pgen(t,num)-Pgen(t+1,num) +Rgendw(t+1, num)) <= Gen_rd(num,1)];
         GenRD = [GenRD, abs(Pgen(t,num)-Pgen(t+1,num)) <= Gen_rd(num,1)];
     end 
 end
@@ -168,28 +164,21 @@ while i <= (NumGenCoal+NumGenCC)
     MRGenBase = [];
 end
 
-
 MS=[];
 MSGenBase = [];
 i = 1;
 while i <= (NumGenCoal+NumGenCC)
     MST = ceil(Gen_mst(i));
-    if MST >= T
-        MS = [MS; sum(Ugen(:,i)) == T*Ugen(0,i) ];
-    else
-        for k = 0:T-MST
-            MSGenBase = [MSGenBase; zeros(1,k),ones(1,MST),zeros(1,T-MST-k)];
-        end
-        MRGen = [MSGenBase; zeros(MST-1,T)];
-        MS = [MS; MST*(-c_ramp.*[0;t23])*Ugen(:,i) <= MST - MRGen.*[0;t23]*Ugen(:,i)];
+    for k = 0:T-MST
+        MSGenBase = [MSGenBase; zeros(1,k),ones(1,MST),zeros(1,T-MST-k)];
     end
+    MRGen = [MSGenBase; zeros(MST-1,T)];
+    MS = [MS; MST*(-c_ramp.*[0;t23])*Ugen(:,i) <= MST - MRGen.*[0;t23]*Ugen(:,i)];
     i=i+1;
     MSGenBase = [];
 end
 
-
 STMRMS = [MR, MS];
-
 
 %% Constraint 6 -- the number of starts
 
@@ -204,9 +193,7 @@ while i <= (NumGenCoal+NumGenCC+NumGenMR)
 end
 GENST = [GENST, Ugenst == sum(Ugenv,1) + Ugen(1,:)];
 
-
 STST = [GENMR, GENSU, GENST];
-
 
 %% Constraint 7 -- Reserve
 
@@ -238,7 +225,6 @@ ReqDW = [sum(Rgendw,2) + sum(Rredw,2) >= Rreqdw];
 
 STRE = [ReUP,ReREUP, ReDW, ReREDW, ReqUP, ReqDW];
 
-
 %% Decision Variables Total 
 
 Xref = [Pgen, Ugen,Ugenv, Rgenup, Rgendw, Rreup, Rredw, beta];
@@ -260,40 +246,29 @@ options = sdpsettings('solver','gurobi','verbose',1);
 sol = optimize(Constraints,ObjFunc,options);
 
 % Analyze error flags
-if sol.problem == 0
-% Extract and display value
-solution = value(Xref);
-else
-display('Hmm, something went wrong!');
-sol.info
-yalmiperror(sol.problem)
+if sol.problem ~= 0
+    disp('Hmm, something went wrong!');
+    sol.info
+    yalmiperror(sol.problem)
+    return
 end
 
+%% Report
 
-value(GenTotal)
-value(Pdem)
-A = value(Pgen)
-B = value(Rgenup)
-C = value(Rgendw)
-BB = value(Rreup)
-CC = value(Rredw)
+P     = value(Pgen);
+U     = round(value(Ugen));
+Rup   = value(Rgenup);
+Rdw   = value(Rgendw);
+REout = value(Pre_sc);
+REup  = value(Rreup);
+REdw  = value(Rredw);
 
-D = sum(value(Pgen), 2)
-E = Pdem
-%F = value(Pre_curt)
-G = value(beta)
-H = value(Pre_sc)
-GH = value(beta.*Pre)
-RR = [value(Ugen)]
-RRR = [value(Ugent)]
-UU = [value(Ugenst)]
-UUU = [value(Ugenv)]
-on_gen = [value(sum(Ugen, 2))]
-
-Plist = [Pdem, value(Pgen(:,NumGenCoal+NumGenCC+1:NumGenCoal+NumGenCC+NumGenMR)),...
-    value(Pgen(:,1:NumGenCoal)),value(Pgen(:,NumGenCoal++1:NumGenCoal+NumGenCC)),...
-    value(Pre_sc)]
-UPlist = [value(Rgenup(:,1:NumGenCoal)), value(Rgenup(:,NumGenCoal+1:NumGenCoal+NumGenCC)),...
-    value(Rreup)]
-DWlist = [value(Rgendw(:,1:NumGenCoal)), value(Rgendw(:,NumGenCoal+1:NumGenCoal+NumGenCC)),...
-    value(Rredw)]
+fprintf('\nTotal cost [$]: %.1f\n', value(ObjFunc));
+fprintf('Number of starts (Coal, CC): %d, %d\n\n', round(value(Ugenst(1))), round(value(Ugenst(2))));
+fprintf('%4s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s %8s   %s\n', 'Hour', 'Demand', 'Coal', 'CC', 'MustRun', 'RE', 'Curt', ...
+    'UpCoal', 'UpCC', 'UpRE', 'DwCoal', 'DwCC', 'DwRE', 'On (Coal CC MR)');
+for t = 1:T
+    fprintf('%4d %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f   %d %d %d\n', ...
+        t, Pdem(t), P(t,1), P(t,2), P(t,3), REout(t), Pre(t)-REout(t), ...
+        Rup(t,1), Rup(t,2), REup(t), Rdw(t,1), Rdw(t,2), REdw(t), U(t,1), U(t,2), U(t,3));
+end

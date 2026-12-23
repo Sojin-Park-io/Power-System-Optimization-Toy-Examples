@@ -4,18 +4,33 @@
 
 Small unit commitment (UC) and economic dispatch (ED) models with reserve, written in YALMIP.
 
-The UC scripts cover 24 hours with a coal unit, a combined-cycle unit, a must-run unit and renewable generation. They share the same illustrative demand and renewable profiles, so the results can be compared.
+## 📜 UC scripts
 
-## 📜 Scripts
+The three UC scripts cover 24 hours with a coal unit, a combined-cycle unit, a must-run unit and curtailable renewable generation. They use the same data and the same commitment constraints (minimum up and down times, start-up costs, ramp limits). Only the reserve differs, so the results can be compared directly.
 
-| Script | Case |
-|---|---|
-| `toy3gen_uc_no_reserve.m` | UC without reserve. Renewable output can be curtailed. |
-| `toy3gen_uc_reserve_fixed_requirement.m` | UC with up/down reserve from the conventional units and a constant requirement. |
-| `toy3gen_uc_reserve_with_re.m` | UC with a requirement of 1% of demand. Renewables can hold back output to provide upward reserve and offer their output as downward reserve. |
-| `toy4gen_ed_reserve_pricing.m` | Single-period ED with four units, one of them inflexible, that co-optimizes energy and upward reserve. |
+| Script | Reserve requirement | Reserve provided by |
+|---|---|---|
+| `toy3gen_uc_no_reserve.m` | none | — |
+| `toy3gen_uc_reserve_fixed_requirement.m` | 30 MW up, 15 MW down | coal and combined-cycle units |
+| `toy3gen_uc_reserve_with_re.m` | 30 MW up, 15 MW down | coal and combined-cycle units, and renewables |
 
-The UC models include minimum up and down times and start-up costs. The two reserve scripts also include ramp limits.
+In the third script, renewable output that is held back counts as upward reserve and the scheduled renewable output counts as downward reserve.
+
+Each script prints the total cost and an hourly table of dispatch, reserve and unit status.
+
+## 📊 Results with the data in the scripts
+
+| Script | Total cost [$] | What changes |
+|---|---|---|
+| no reserve | 566,650.0 | The combined-cycle unit is off in hours 1–4. |
+| fixed requirement | 596,194.6 | The combined-cycle unit stays on all day to cover the upward requirement. |
+| with renewables | 595,067.2 | Renewables cover the downward reserve in daytime; the commitment does not change. |
+
+Most of the cost of the reserve requirement comes from the changed commitment and dispatch, not from the reserve payments themselves. Reserve from renewables helps only a little here, because the binding requirement is upward reserve at night, when the solar-shaped renewable output is zero.
+
+## 📜 ED script
+
+`toy4gen_ed_reserve_pricing.m` is a separate single-period problem: four units, one of them with fixed output, with energy and upward reserve co-optimized.
 
 ## 🛠️ Requirements
 

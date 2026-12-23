@@ -1,5 +1,7 @@
 % Author: Sojin Park, PhD Student in Electrical and Computer Engineering, UT Austin
-%% Unit commitment - bidirectional reserve assuming - no reserve
+%
+% 24-hour unit commitment of three units (coal, combined cycle, must-run)
+% with curtailable renewable generation and no reserve.
 yalmip('clear')
 clc; 
 clear;
@@ -10,10 +12,8 @@ T = 24;
 
 %% Import Data
 
-% Demand Data
 % Demand [MW], illustrative 24-hour profile
 Pdem = [900 880 880 890 920 980 1050 1120 1180 1210 1220 1210 1190 1200 1220 1250 1280 1300 1290 1260 1200 1120 1020 950]';
-% Renewable Data
 % Renewable output [MW], illustrative solar-shaped profile
 Pre = [0 0 0 0 0 10 30 60 90 120 140 150 150 140 120 90 60 30 10 0 0 0 0 0]';
 % Generator Data
@@ -21,21 +21,16 @@ GenCoal_min = 350;
 GenCoal_max = 600;
 GenCoal_ru = GenCoal_max*1.4;
 GenCoal_rd = GenCoal_max*1.4;
-GenCoal_up = GenCoal_max*0.023;
-GenCoal_dw = GenCoal_max*0.023;
-GenCoal_mst = 16;
+GenCoal_mst = 6;
 GenCoal_mrt = 8;
 GenCoal_a = 20;
 GenCoal_b = 2000;
 NumGenCoal = length(GenCoal_min);
 
-
 GenCC_min = 200;
 GenCC_max = 500;
 GenCC_ru = GenCC_max*2.96;
 GenCC_rd = GenCC_max*2.98;
-GenCC_up = GenCC_max*0.049;
-GenCC_dw = GenCC_max*0.05;
 GenCC_mst = 3;
 GenCC_mrt = 4;
 GenCC_a = 45;
@@ -46,8 +41,6 @@ GenMR_min = 300;
 GenMR_max = 300;
 GenMR_ru = 0;
 GenMR_rd = 0;
-GenMR_up = 0;
-GenMR_dw = 0;
 GenMR_mst = 0;
 GenMR_mrt = 0;
 GenMR_a = 0;
@@ -60,24 +53,13 @@ Gen_ru = [GenCoal_ru; GenCC_ru; GenMR_ru];
 Gen_rd = [GenCoal_rd; GenCC_rd; GenMR_rd];
 Gen_mst = [GenCoal_mst; GenCC_mst];
 Gen_mrt = [GenCoal_mrt; GenCC_mrt];
-Gen_up = [GenCoal_up; GenCC_up; GenMR_up];
-Gen_dw = [GenCoal_dw; GenCC_dw; GenMR_dw];
-
-%Reserve Data
-Rrequp = 30;
-Rreqdw = 30;
 
 %Cost Data
 Coal_st = 10000;
 CC_st = 2000;
 MR_st = 0;
 
-Coal_rc = 5;
-CC_rc = 3;
-MR_rc = 0;
-
 Gen_st = [Coal_st; CC_st; MR_st];
-Gen_rc = [Coal_rc; CC_rc; MR_rc];
 Gen_a = [GenCoal_a; GenCC_a; GenMR_a];
 Gen_b = [GenCoal_b; GenCC_b; GenMR_b];
 
@@ -93,9 +75,6 @@ Ugenst = sdpvar(1,NumGenCoal+NumGenCC+NumGenMR);
 
 %Renewable Energy 
 Pre_curt = sdpvar(T,1); %curtailment of renewables 
-
-% power-balance slack = load shedding / emission cost
-% CO2_slack = sdpvar(1,1);
 
 %% Constraint 1 -- Power Balance (Gen == Dem) 
 
@@ -128,7 +107,6 @@ for num = 1:NumGenCoal+NumGenCC+NumGenMR
     end
 end
 
-
 GenRD = [];
 for num = 1:NumGenCoal+NumGenCC+NumGenMR
     for t = 1:T-1
@@ -137,7 +115,6 @@ for num = 1:NumGenCoal+NumGenCC+NumGenMR
 end
 
 STRURD = [GenRU, GenRD];
-
 
 %% Constraint 4  -- Curtailment
 
@@ -165,28 +142,21 @@ while i <= (NumGenCoal+NumGenCC)
     MRGenBase = [];
 end
 
-
 MS=[];
 MSGenBase = [];
 i = 1;
 while i <= (NumGenCoal+NumGenCC)
     MST = ceil(Gen_mst(i));
-    if MST >= T
-        MS = [MS; sum(Ugen(:,i)) == T*Ugen(0,i) ];
-    else
-        for k = 0:T-MST
-            MSGenBase = [MSGenBase; zeros(1,k),ones(1,MST),zeros(1,T-MST-k)];
-        end
-        MRGen = [MSGenBase; zeros(MST-1,T)];
-        MS = [MS; MST*(-c_ramp.*[0;t23])*Ugen(:,i) <= MST - MRGen.*[0;t23]*Ugen(:,i)];
+    for k = 0:T-MST
+        MSGenBase = [MSGenBase; zeros(1,k),ones(1,MST),zeros(1,T-MST-k)];
     end
+    MRGen = [MSGenBase; zeros(MST-1,T)];
+    MS = [MS; MST*(-c_ramp.*[0;t23])*Ugen(:,i) <= MST - MRGen.*[0;t23]*Ugen(:,i)];
     i=i+1;
     MSGenBase = [];
 end
 
-
 STMRMS = [MR, MS];
-
 
 %% Constraint 6 -- the number of starts
 
@@ -201,9 +171,7 @@ while i <= (NumGenCoal+NumGenCC+NumGenMR)
 end
 GENST = [GENST, Ugenst == sum(Ugenv,1) + Ugen(1,:)];
 
-
 STST = [GENMR, GENSU, GENST];
-
 
 %% Decision Variables Total 
 
@@ -213,8 +181,8 @@ Xref_g = [Ugent, Ugenst];
 %% Constraints Total 
 
 STBound = [Xref >= 0, Xref_g >=0];
-Constraints = [STBound, STPowerBalance, STMRMS, STST, RE_curt, STMinMax]; 
-%Constraints = [STBound, STPowerBalance, STMRMS, STST, RE_curt, STRURD, STMinMax];
+Constraints = [STBound, STPowerBalance, STMRMS, STST, RE_curt, STRURD, STMinMax]; 
+
 %% Objective Function 
 
 ObjGen = [sum(Pgen*Gen_a) + sum(Ugen*Gen_b) + sum(Ugenst*Gen_st)];
@@ -226,24 +194,23 @@ options = sdpsettings('solver','gurobi','verbose',1);
 sol = optimize(Constraints,ObjFunc,options);
 
 % Analyze error flags
-if sol.problem == 0
-% Extract and display value
-solution = value(Xref);
-else
-display('Hmm, something went wrong!');
-sol.info
-yalmiperror(sol.problem)
+if sol.problem ~= 0
+    disp('Hmm, something went wrong!');
+    sol.info
+    yalmiperror(sol.problem)
+    return
 end
 
+%% Report
 
-value(GenTotal)
-value(Pdem)
-A = value(Pgen)
-B = value(Pre_curt)
-D = sum(value(Pgen), 2)
-E = Pdem
-RR = [value(Ugen)]
-RRR = [value(Ugent)]
-UU = [value(Ugenst)]
-UUU = [value(Ugenv)]
-on_gen = [value(sum(Ugen, 2))]
+P    = value(Pgen);
+U    = round(value(Ugen));
+curt = value(Pre_curt);
+
+fprintf('\nTotal cost [$]: %.1f\n', value(ObjFunc));
+fprintf('Number of starts (Coal, CC): %d, %d\n\n', round(value(Ugenst(1))), round(value(Ugenst(2))));
+fprintf('%4s %8s %8s %8s %8s %8s %8s   %s\n', 'Hour', 'Demand', 'Coal', 'CC', 'MustRun', 'RE', 'Curt', 'On (Coal CC MR)');
+for t = 1:T
+    fprintf('%4d %8.1f %8.1f %8.1f %8.1f %8.1f %8.1f   %d %d %d\n', ...
+        t, Pdem(t), P(t,1), P(t,2), P(t,3), Pre(t)-curt(t), curt(t), U(t,1), U(t,2), U(t,3));
+end
