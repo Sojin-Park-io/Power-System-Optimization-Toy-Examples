@@ -30,7 +30,11 @@ Most of the cost of the reserve requirement comes from the changed commitment an
 
 ## 📜 ED script
 
-`toy4gen_ed_reserve_pricing.m` is a separate single-period problem: four units, one of them with fixed output, with energy and upward reserve co-optimized.
+`toy4gen_ed_reserve_pricing.m` is a separate single-period problem with its own data: four units, one of them with fixed output and one with zero cost, with energy and upward reserve co-optimized.
+
+It is solved in two steps. The first step decides which units are on. The second step fixes those decisions and solves the dispatch again as an LP, so that the energy and reserve prices can be read from the dual variables.
+
+With the data in the script the total cost is $2,200 and both prices are $50. The zero-cost unit provides all the reserve; the reserve price is the cost of the energy it gives up, which a $50 unit has to produce instead.
 
 ## 🛠️ Requirements
 
